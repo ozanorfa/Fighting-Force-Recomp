@@ -43,6 +43,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -53,6 +54,18 @@ PY = sys.executable
 STEPS = ["prepare", "build", "codegen", "quick", "pads", "waves", "textures", "saves", "soaks"]
 LAG = {"RNET_SIM_LATENCY_MS": "30", "RNET_SIM_JITTER_MS": "10", "RNET_SIM_LOSS_PCT": "3"}
 DIVERGE = re.compile(r"post core diverge|baseline core mismatch|promote-no-resim")
+
+
+def stop_group(p: subprocess.Popen, sig: int) -> None:
+    """Signal a process started with start_new_session=True and everything it
+    started (macOS / Linux; on Windows only the process itself)."""
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(p.pid, sig)
+        else:
+            p.kill()
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def run(cmd, log: Path, cwd: Path = ROOT, env: dict | None = None) -> int:
@@ -195,20 +208,24 @@ def main() -> int:
                         load = [subprocess.Popen([PY, "tools/ff_p3_waves.py", "--exe", str(game), "--out",
                                                   str(sdir / f"load{j}"), "--levels", f"{j * 8}-{j * 8 + 7}",
                                                   "--port", str(4440 + j)], cwd=ROOT,
-                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                 start_new_session=True)
                                 for j in range(args.load_procs)]
                         time.sleep(20)
                         load_avg = os.getloadavg()[0] if hasattr(os, "getloadavg") else -1
                         rc = run([PY, "tools/ff_net_local.py", "--exe", game, "--out", sdir, "--autopilot",
                                   "--fight", str(args.soak_frames), "--stagger", "3", "--net-mode", "rollback",
                                   "--port", "7860"], sdir / "soak.log", env=env)
+                        # Stop each load run with the game it started: ending only the
+                        # Python wrapper left its game running (2026-12-01: two
+                        # orphaned games at full CPU for hours after a soak).
                         for p in load:
-                            p.terminate()
+                            stop_group(p, signal.SIGTERM)
                         for p in load:
                             try:
                                 p.wait(15)
                             except subprocess.TimeoutExpired:
-                                p.kill()
+                                stop_group(p, signal.SIGKILL)
                         run([PY, "tools/ff_net_digests.py", sdir], sdir / "soak.log")
                         text = (sdir / "soak.log").read_text(errors="replace")
                         m = re.search(r"(\d+) digest points compared.*?(\d+) differ", text)
