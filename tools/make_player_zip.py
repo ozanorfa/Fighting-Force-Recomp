@@ -87,8 +87,14 @@ Windows version of it from your own disc, with a third player added.
    if you cannot see it).
 
 4. PLAYING TOGETHER
-   - Everyone has the same ZIP (the same version) and is in one Radmin VPN
-     network.
+   - Every PC in a match must run the very same game file, and two builds
+     are never the same file. So ONE player (the host) builds with this ZIP
+     and shares the build: double-click Share_Game.bat (here, or in
+     C:\\RecompDev\\FightingForceRecomp\\windows). It makes one small ZIP
+     (in ...\\FightingForceRecomp\\dist) for the friends: they extract it,
+     double-click Play.bat and choose their own disc once. They do not need
+     this ZIP. Built again (a newer ZIP)? Share again.
+   - Everyone is in one Radmin VPN network.
    - Online, every PC sets its controller on its own PLAYER 1 card.
    - Host: NETPLAY - LAN / Direct IP - Host Lobby, Max Players 3, Create.
    - The others: Join Direct, Host IP = the host's Radmin address
@@ -117,7 +123,8 @@ Windows version of it from your own disc, with a third player added.
 
 6. UPDATING
    Extract the new ZIP and run its Setup.bat. Your saves and disc path
-   stay. Everyone in a match needs the same version.
+   stay. Then run Share_Game.bat again and send the friends the new ZIP:
+   everyone in a match needs the same game file.
 
 IF SOMETHING GOES WRONG
    Setup stopped: copy all the text in its window and send it to whoever
@@ -187,8 +194,10 @@ def main() -> int:
         pth.write_text("\r\n".join(lines[:2] + PTH_EXTRA + lines[2:]) + "\r\n")
         print(f"python: {pth.name} search paths {lines[:2] + PTH_EXTRA}")
         shutil.copy2(src / "windows" / "Setup.bat", stage / TOP / "Setup.bat")
+        shutil.copy2(src / "windows" / "Share_Game.bat", stage / TOP / "Share_Game.bat")
         (stage / TOP / "START_HERE.txt").write_bytes(START_HERE.replace("\n", "\r\n").encode("ascii"))
-        for bat in [stage / TOP / "Setup.bat", *sorted((src / "windows").glob("*.bat"))]:
+        for bat in [stage / TOP / "Setup.bat", stage / TOP / "Share_Game.bat",
+                    *sorted((src / "windows").glob("*.bat"))]:
             if bat.read_bytes().replace(b"\r\n", b"").count(b"\n"):
                 sys.exit(f"{bat.name} has LF line endings in the archive")
         out = Path(args.out)

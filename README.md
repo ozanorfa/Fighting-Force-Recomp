@@ -155,10 +155,9 @@ the game takes its own path and every PC in a match does the same.
 ### The picture
 
 - **No PS1 dither pattern** by default: the picture is drawn in true
-  colour. To bring the pattern back, turn on the framework's *Mods → Image
-  Filtering* and set *Dithering → Native (PS1)*.
-- **Offline the 3D picture renders at 4x** (the framework's *Internal
-  Resolution* mod).
+  colour. To bring the pattern back: *Settings → Display → Dithering → on*.
+- **The 3D picture renders at 4x**, also in a match (the framework's player
+  setting *Internal resolution*).
 - Picture settings are each player's own, also in a match.
 
 ## The launcher
@@ -205,14 +204,20 @@ The game opens on the framework's launcher. Its main parts:
 
 ## Playing on Windows
 
-Players get a ZIP from whoever runs the game for them. No ZIP is published
-here.
-- **The self-building ZIP** (`tools/make_player_zip.py`): no game code in
-  it. `Setup.bat` builds the game once from the player's own disc.
-- **A ready-built package**: planned, made with `windows/Make_Release.bat`
-  (the framework's release packager, `packaging/release.toml`). It contains
-  the compiled game, so it is shared privately with friends who own the
-  game, never published.
+Every PC in a match must run the very same game file: the framework
+compares the executables before a match starts, and no two builds are the
+same file (the runtime embeds its build time). So one player builds and
+shares. No ZIP is published here.
+- **The host: the self-building ZIP** (`tools/make_player_zip.py`): no game
+  code in it. `Setup.bat` builds the game once from the host's own disc.
+- **The friends: the host's shared ZIP** (`windows/Share_Game.bat`, which runs
+  `tools/ff_share_game.py`): the host's build in one ZIP. Friends extract it,
+  start `Play.bat` and choose their own disc; nothing is built or installed.
+  It contains the compiled game, so it is shared privately with friends who
+  own the game, never published.
+- **A ready-built package** (`windows/Make_Release.bat`, the framework's
+  release packager, `packaging/release.toml`) does the same from a git
+  checkout; it needs MSYS2, Git and Python on the PC that makes it.
 
 The steps for players, from the first start to a match over Radmin VPN, are
 in [`docs/PLAYING_TOGETHER.md`](docs/PLAYING_TOGETHER.md).
