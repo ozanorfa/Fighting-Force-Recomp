@@ -195,9 +195,6 @@ The game opens on the framework's launcher. Its main parts:
 - **No Mac ↔ Windows matches.** They are untested, and the framework does
   not claim that a macOS build and a Windows build stay in step. Matches are
   meant for Windows PCs over Radmin VPN.
-- **Matches draw at the native resolution (1x).** Offline the picture is
-  4x. Why the Internal Resolution choice does not reach a match is not
-  traced.
 - **If one player drops out, the match ends for everyone.** Start again and
   load the last checkpoint or save state, which the host keeps.
 - **Player 3's START pause needs Quick Start.** The framework lets only one
@@ -283,13 +280,14 @@ USA disc.
 ### Framework pins
 
 The submodule gitlinks are the framework pins:
-- psxrecomp `9dd018c2`;
-- recomp-ui `839a6f9`;
-- inside psxrecomp: recomp-net `7a4d330` and retcomm-rbengine `28a2a47`.
+- psxrecomp `6cf17f85`;
+- recomp-ui `a74258bd`;
+- inside psxrecomp: recomp-net `c28e2391` and retcomm-rbengine `28a2a472`,
+  and eight shared cores under `external/shared-cores` (pinned by psxrecomp).
 
-All four are on the public RetroPortingToolKit repositories.
-`framework_pins.txt` is a snapshot from the project scaffold. Bump the
-submodules deliberately, and never float them on `main` or `master`.
+The first four are on the public RetroPortingToolKit repositories, the shared
+cores on github.com/mstan. `framework_pins.txt` records the first four. Bump
+the submodules deliberately, and never float them on `main` or `master`.
 
 ## Credits
 
