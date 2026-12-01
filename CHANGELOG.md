@@ -10,6 +10,26 @@ holds the current number. The two mod packages keep their own package version
 Newest first. No version has been played on Windows yet: every test so far
 ran on macOS.
 
+## 0.14.0 — 2026-12-01 — not yet given to players
+
+### Changed
+- **A newer framework** (psxrecomp `6cf17f85`, recomp-ui `a74258bd`).
+- **Every PC in a match must run the very same game file.** PCs that each
+  built the game themselves can no longer play together. The host builds
+  the game once (`Setup.bat`) and shares that build with
+  `Share_Game.bat`; friends extract the host's ZIP, start `Play.bat` and
+  choose their own disc. Nothing is built on their PCs.
+- **A match is drawn at your Internal resolution** (4x by default), no
+  longer at 1x.
+- **The dither pattern setting moved:** *Settings → Display → Dithering*.
+- 0.13.0 and 0.14.0 cannot play together.
+
+### Known
+- **When a guest joins a match, the host's memory card replaces the
+  guest's own PLAYER 1 card in that folder** (a framework change; waiting
+  for the framework's fix). Keep a copy of your `saves` folder, or play
+  matches from a fresh folder.
+
 ## 0.13.0 — 2026-11-26 — not yet given to players
 
 ### Fixed
