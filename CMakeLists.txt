@@ -87,6 +87,20 @@ psxrecomp_add_game_runtime(psx-runtime
     CODEGEN_SETUP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/codegen_setup.c"
 )
 
+# psxrecomp 6cf17f85 builds the runtime as C++20 (mips-recomp-core asks for
+# cxx_std_20 PUBLIC), and the runtime compiles the recompiler's
+# config_loader.cpp / ps1_exe_parser.cpp with header-only fmt 9.1. Apple
+# clang 21 then rejects fmt's own format strings ("call to consteval
+# function is not a constant expression"). The framework turns fmt's
+# consteval check off for its own fmt target only (recompiler/CMakeLists.txt,
+# non-MSVC); do the same for the runtime. BUGS #57; user 2026-12-01.
+if(NOT MSVC)
+    target_compile_definitions(psx-runtime PRIVATE FMT_CONSTEVAL=)
+    if(TARGET psx-runtime-pgxp)
+        target_compile_definitions(psx-runtime-pgxp PRIVATE FMT_CONSTEVAL=)
+    endif()
+endif()
+
 # Trusted mod plugins (selected by the packages in mods/preloaded).
 target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/mods/third_player.c"
