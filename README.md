@@ -155,10 +155,9 @@ the game takes its own path and every PC in a match does the same.
 ### The picture
 
 - **No PS1 dither pattern** by default: the picture is drawn in true
-  colour. To bring the pattern back, turn on the framework's *Mods → Image
-  Filtering* and set *Dithering → Native (PS1)*.
-- **Offline the 3D picture renders at 4x** (the framework's *Internal
-  Resolution* mod).
+  colour. To bring the pattern back: *Settings → Display → Dithering → on*.
+- **The 3D picture renders at 4x**, also in a match (the framework's player
+  setting *Internal resolution*).
 - Picture settings are each player's own, also in a match.
 
 ## The launcher
@@ -195,9 +194,6 @@ The game opens on the framework's launcher. Its main parts:
 - **No Mac ↔ Windows matches.** They are untested, and the framework does
   not claim that a macOS build and a Windows build stay in step. Matches are
   meant for Windows PCs over Radmin VPN.
-- **Matches draw at the native resolution (1x).** Offline the picture is
-  4x. Why the Internal Resolution choice does not reach a match is not
-  traced.
 - **If one player drops out, the match ends for everyone.** Start again and
   load the last checkpoint or save state, which the host keeps.
 - **Player 3's START pause needs Quick Start.** The framework lets only one
@@ -208,14 +204,20 @@ The game opens on the framework's launcher. Its main parts:
 
 ## Playing on Windows
 
-Players get a ZIP from whoever runs the game for them. No ZIP is published
-here.
-- **The self-building ZIP** (`tools/make_player_zip.py`): no game code in
-  it. `Setup.bat` builds the game once from the player's own disc.
-- **A ready-built package**: planned, made with `windows/Make_Release.bat`
-  (the framework's release packager, `packaging/release.toml`). It contains
-  the compiled game, so it is shared privately with friends who own the
-  game, never published.
+Every PC in a match must run the very same game file: the framework
+compares the executables before a match starts, and no two builds are the
+same file (the runtime embeds its build time). So one player builds and
+shares. No ZIP is published here.
+- **The host: the self-building ZIP** (`tools/make_player_zip.py`): no game
+  code in it. `Setup.bat` builds the game once from the host's own disc.
+- **The friends: the host's shared ZIP** (`windows/Share_Game.bat`, which runs
+  `tools/ff_share_game.py`): the host's build in one ZIP. Friends extract it,
+  start `Play.bat` and choose their own disc; nothing is built or installed.
+  It contains the compiled game, so it is shared privately with friends who
+  own the game, never published.
+- **A ready-built package** (`windows/Make_Release.bat`, the framework's
+  release packager, `packaging/release.toml`) does the same from a git
+  checkout; it needs MSYS2, Git and Python on the PC that makes it.
 
 The steps for players, from the first start to a match over Radmin VPN, are
 in [`docs/PLAYING_TOGETHER.md`](docs/PLAYING_TOGETHER.md).
@@ -283,13 +285,14 @@ USA disc.
 ### Framework pins
 
 The submodule gitlinks are the framework pins:
-- psxrecomp `9dd018c2`;
-- recomp-ui `839a6f9`;
-- inside psxrecomp: recomp-net `7a4d330` and retcomm-rbengine `28a2a47`.
+- psxrecomp `6cf17f85`;
+- recomp-ui `a74258bd`;
+- inside psxrecomp: recomp-net `c28e2391` and retcomm-rbengine `28a2a472`,
+  and eight shared cores under `external/shared-cores` (pinned by psxrecomp).
 
-All four are on the public RetroPortingToolKit repositories.
-`framework_pins.txt` is a snapshot from the project scaffold. Bump the
-submodules deliberately, and never float them on `main` or `master`.
+The first four are on the public RetroPortingToolKit repositories, the shared
+cores on github.com/mstan. `framework_pins.txt` records the first four. Bump
+the submodules deliberately, and never float them on `main` or `master`.
 
 ## Credits
 

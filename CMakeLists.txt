@@ -87,6 +87,20 @@ psxrecomp_add_game_runtime(psx-runtime
     CODEGEN_SETUP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/codegen_setup.c"
 )
 
+# psxrecomp 6cf17f85 builds the runtime as C++20 (mips-recomp-core asks for
+# cxx_std_20 PUBLIC), and the runtime compiles the recompiler's
+# config_loader.cpp / ps1_exe_parser.cpp with header-only fmt 9.1. Apple
+# clang 21 then rejects fmt's own format strings ("call to consteval
+# function is not a constant expression"). The framework turns fmt's
+# consteval check off for its own fmt target only (recompiler/CMakeLists.txt,
+# non-MSVC); do the same for the runtime. BUGS #57; user 2026-12-01.
+if(NOT MSVC)
+    target_compile_definitions(psx-runtime PRIVATE FMT_CONSTEVAL=)
+    if(TARGET psx-runtime-pgxp)
+        target_compile_definitions(psx-runtime-pgxp PRIVATE FMT_CONSTEVAL=)
+    endif()
+endif()
+
 # Trusted mod plugins (selected by the packages in mods/preloaded).
 target_sources(psx-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/mods/third_player.c"
@@ -98,14 +112,14 @@ target_sources(psx-runtime PRIVATE
 # contract changed cannot meet an older one. On a framework without that API
 # the source compiles to nothing.
 set(FF_HOST_CONTRACT_X64 "${CMAKE_CURRENT_SOURCE_DIR}/netplay/ff-openbios-x64-v1.json")
-set(FF_HOST_CONTRACT_ARM64 "${CMAKE_CURRENT_SOURCE_DIR}/netplay/ff-openbios-arm64-loopback-v1.json")
+set(FF_HOST_CONTRACT_ARM64 "${CMAKE_CURRENT_SOURCE_DIR}/netplay/ff-openbios-arm64-dev-v1.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${FF_HOST_CONTRACT_X64}" "${FF_HOST_CONTRACT_ARM64}")
 file(SHA256 "${FF_HOST_CONTRACT_X64}" FF_HOST_QUALIFICATION_X64_SHA256)
-file(SHA256 "${FF_HOST_CONTRACT_ARM64}" FF_HOST_QUALIFICATION_ARM64_LOOPBACK_SHA256)
+file(SHA256 "${FF_HOST_CONTRACT_ARM64}" FF_HOST_QUALIFICATION_ARM64_DEV_SHA256)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ff-netplay")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ff-netplay/ff_host_profiles_contract.h"
-    CONTENT "#define FF_HOST_QUALIFICATION_X64_SHA256 \"@FF_HOST_QUALIFICATION_X64_SHA256@\"\n#define FF_HOST_QUALIFICATION_ARM64_LOOPBACK_SHA256 \"@FF_HOST_QUALIFICATION_ARM64_LOOPBACK_SHA256@\"\n"
+    CONTENT "#define FF_HOST_QUALIFICATION_X64_SHA256 \"@FF_HOST_QUALIFICATION_X64_SHA256@\"\n#define FF_HOST_QUALIFICATION_ARM64_DEV_SHA256 \"@FF_HOST_QUALIFICATION_ARM64_DEV_SHA256@\"\n"
     @ONLY)
 target_include_directories(psx-runtime PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ff-netplay")
 if(TARGET psx-runtime-pgxp) # optional PGXP sibling: it gets the source too

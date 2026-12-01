@@ -10,9 +10,12 @@
  * Two rules, each with the SHA-256 of its contract file in netplay/ as its
  * qualification (computed by CMake), so a build with a changed contract
  * cannot meet an older one:
- *   ff-openbios-x64-v1             Windows x64: matches between players' PCs.
- *   ff-openbios-arm64-loopback-v1  macOS arm64, direct loopback only: the
- *                                  developer's match tests on one Mac.
+ *   ff-openbios-x64-v1        Windows x64: matches between players' PCs.
+ *   ff-openbios-arm64-dev-v1  macOS arm64: the developer's match tests on one
+ *                             Mac (direct, host relay and the launcher's LAN
+ *                             room). Not flagged DIRECT_LOOPBACK: the
+ *                             framework counts lobby and relay sessions as not
+ *                             direct loopback and would skip the rule there.
  * Every other host gets no catalog, and the framework refuses netplay there.
  *
  * On an older framework (no PSX_MOD_NETPLAY_HOST_CATALOG_API) this file is
@@ -98,13 +101,10 @@ int ff_host_profiles(const PSXModNetplayHostStartup *in, PSXHostProfileCatalog *
         made = 1;
     }
 #elif defined(__APPLE__) && defined(__aarch64__)
-    if (in->cpu.architecture != PSX_HOST_ARCH_ARM64 || !in->direct_loopback_scope ||
-        !session_ok(in, 1u))
-        return 0;
+    if (in->cpu.architecture != PSX_HOST_ARCH_ARM64 || !session_ok(in, 1u)) return 0;
     if (!made) {
-        if (!make_rule(&rule, "ff-openbios-arm64-loopback-v1",
-                       PSX_HOST_PROFILE_PORTABLE | PSX_HOST_PROFILE_DIRECT_LOOPBACK,
-                       PSX_HOST_ARCH_ARM64, FF_HOST_QUALIFICATION_ARM64_LOOPBACK_SHA256))
+        if (!make_rule(&rule, "ff-openbios-arm64-dev-v1", PSX_HOST_PROFILE_PORTABLE,
+                       PSX_HOST_ARCH_ARM64, FF_HOST_QUALIFICATION_ARM64_DEV_SHA256))
             return 0;
         made = 1;
     }

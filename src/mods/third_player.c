@@ -3487,6 +3487,11 @@ static uint32_t p3_state_digest(void) {
  * "PAUSED 3P" menu, driven by seat 3), as P1 / P2 do.
  * /12: the level's texture load includes P3's fighter when neither P1 nor P2
  * plays it and it fits (VRAM and the texture tables change).
+ * /13: in the 7 levels without room for one widened load, P3's fighter is
+ * loaded in a second run after the stock load (0.13.0).
+ * /14: framework psxrecomp 6cf17f85: host-profile admission before every
+ * match. A build on the older framework does no such exchange and would
+ * only stall at tick 0, so it must not meet these.
  * host_profiles: the host-profile catalog a newer framework requires before
  * any match (ff_host_profiles.c); absent on frameworks without that API. */
 #if defined(PSX_MOD_NETPLAY_HOST_CATALOG_API) && PSX_MOD_NETPLAY_HOST_CATALOG_API >= 2
@@ -3494,7 +3499,7 @@ int ff_host_profiles(const PSXModNetplayHostStartup *in, PSXHostProfileCatalog *
 #endif
 static const PSXModNetplayProfile P3_NETPLAY_PROFILE = {
     .plugin_id = P3_PLUGIN_ID,
-    .compatibility_id = "ff.third-player/13",
+    .compatibility_id = "ff.third-player/14",
     .rollback_supported = 1,
     .savestates_supported = 1,
     .skip_bios_intro = 0,

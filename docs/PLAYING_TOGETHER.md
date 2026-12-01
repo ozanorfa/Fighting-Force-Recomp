@@ -8,12 +8,18 @@ player. More about the game and the project: [README](../README.md).
 For players. Building by hand, the command-line match and the developer
 notes are in [WINDOWS_NETPLAY.md](WINDOWS_NETPLAY.md).
 
-**Got the prebuilt ZIP** (`FightingForce3P-v<version>-playtest-windows-x64.zip`)?
+**Every PC in a match must run the very same game file**, and two builds are
+never the same file (the framework compares the files before a match starts).
+So one player, the host, builds the game with the self-building ZIP and
+shares that build with the others (*Sharing the game with friends* below).
+
+**Got the host's ZIP** (`FightingForce3P-v<version>-<source>-shared.zip`) or
+the prebuilt ZIP (`FightingForce3P-v<version>-playtest-windows-x64.zip`)?
 Follow its `START_HERE.txt`: extract it, double-click `Play.bat` and choose
 your disc's `.cue` once; there is no `Setup.bat` and nothing is built. From
 *Mods: nothing to set* on, this guide applies to it too, except that its files
 are in the extracted folder instead of `C:\RecompDev\FightingForceRecomp`,
-and it has no `Take_Match_Save.bat`. The rest of this guide is for the
+and it has no `Take_Match_Save.bat`. The rest of this guide is for the host's
 self-building ZIP.
 
 ## What everyone needs
@@ -24,8 +30,8 @@ self-building ZIP.
   `.bin` tracks in one folder (the Redump layout). Nothing in the ZIP comes
   from the game; every player builds the game from their own disc. Netplay
   checks the disc's track layout, so everyone needs this same dump.
-- The **same ZIP** as everyone else: its name ends with the version
-  (`FightingForce3P_<version>.zip`).
+- The **same game file** as everyone else: the host's build, shared with
+  `Share_Game.bat`. A PC that built the game itself cannot join a match.
 - To play online: [Radmin VPN](https://www.radmin-vpn.com/).
 
 ## The first start on Windows
@@ -62,6 +68,20 @@ firewall: tick **Private** and **Public**, then **Allow access**. Pressed
 Cancel? *Windows Security → Firewall → "Allow an app through firewall" →
 Change settings* → tick `FightingForce_Recompiled` for Private and Public.
 
+## Sharing the game with friends (the host)
+
+After the first start, double-click **`Share_Game.bat`** (at the top of the
+ZIP, or in `C:\RecompDev\FightingForceRecomp\windows`). It packs your build
+into one ZIP of about 10 MB in `C:\RecompDev\FightingForceRecomp\dist` and
+opens that folder. Send it to your friends. Each one extracts it, double-clicks
+`Play.bat` and chooses their own disc's `.cue` once. Nothing is built or
+installed on their PCs. The ZIP holds the compiled game and no disc data:
+share it only with friends who own the game. Its `SHARED_BUILD.txt` names the
+game file; it is the same file you play with.
+
+After every new build (a newer ZIP, `Setup.bat` again), share again: the old
+shared ZIP and your new build are no longer the same file.
+
 ## Mods: nothing to set
 
 The third player and Quick Start are on out of the box: no start-up videos,
@@ -73,8 +93,8 @@ Start → "Straight to fighter select"* off gives the PS1 menus back; in a
 match everyone must use the same setting.
 
 The picture has no PS1 dither pattern (true colour). If you want it back:
-*Mods → Image Filtering*, turn the mod on, *Dithering → Native (PS1)*. Picture
-settings like this one are each player's own, also in a match.
+*Settings → Display → Dithering → on*. Picture settings like this one are
+each player's own, also in a match.
 
 **Three players on one PC:** the first gamepad is player 1 and the second is
 player 2 by themselves. Player 3's gamepad you choose once in the launcher:
@@ -158,8 +178,10 @@ overwrites it.
 ## Updating
 
 Extract the new ZIP and run its `Setup.bat`. It updates the folder, keeps
-your saves, disc copy and disc path, and builds again. **Everyone in a match
-needs the same version.**
+your saves, disc copy and disc path, and builds again. Then run
+`Share_Game.bat` again and send the new ZIP: **everyone in a match needs the
+same game file.** Friends extract the new ZIP into a new folder and copy
+their `saves` folder over from the old one.
 
 ## If something goes wrong
 
@@ -170,7 +192,7 @@ needs the same version.**
 | "Fighting Force is still running" | Close the game and its launcher, then run `Setup.bat` again. |
 | Setup was closed early, or drive C: ran full, during the first setup, and the game then has no music or will not start | Delete the folder `C:\RecompDev\FightingForceRecomp\disc` and run `Setup.bat` again (it copies the disc again). |
 | Guests wait forever in Join Direct | The host's firewall (see the first start) or a wrong address: check the host's `26.x.x.x` in Radmin VPN. |
-| The match will not start, or the games drift apart | Not everyone has the same ZIP version, the same disc dump or the same Quick Start setting. Compare the ZIP names; `FightingForceRecomp\SOURCE_VERSION` holds the version. |
+| The match will not start, or the games drift apart | Not everyone runs the same game file, has the same disc dump or the same Quick Start setting. Everyone but the host must play from the host's latest shared ZIP; compare the SHA-256 in each `SHARED_BUILD.txt` (the host: run `Share_Game.bat` again, it prints the hash of the current build). |
 | "Port 7777 is already in use" | Another program holds it: another port in Host Lobby and Join Direct (see Starting a match). |
 | Online the game is slow, the sound stutters, or buttons answer late | Note when it happens, keep playing the same match for a while, then everyone closes the game and sends the report ZIP their black window shows (see the next row), plus each PC's ping to the host in Radmin VPN. Do not switch on "Disable Rollback" to fix it: in our test that mode ran much slower on a link with lost packets. |
 | The game closes by itself, or in a match everyone is sent back to the room with "The match ended: ..." | When one PC's game crashes or stops responding, the other PCs end the match and go back to the room with that message, so it looks as if every game crashed at the same moment. Write down the message (or take a photo of it). Then, on **every** PC, close the game before anyone starts another match. The black window that started the game then packs a **report ZIP** into `C:\RecompDev\FightingForceRecomp\reports` and shows it: everyone sends theirs. It holds `logs\last_run.txt` (the game's messages), `psx_last_run_report.json` (how the game ended; it helps show which PC had the problem), `psx_crash.txt` if the game really crashed in that run, and the version. Started the game with `Play.bat` or another way? Double-click `windows\Report.bat` after closing it. |

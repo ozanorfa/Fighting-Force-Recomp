@@ -12,7 +12,9 @@ WHAT YOU NEED
 - Your own Fighting Force (USA) disc dump: one .cue file and all 27 .bin
   tracks in one folder. A match checks the track layout, so everyone needs
   this same dump.
-- The same ZIP as the other players (the version is in its name and above).
+- The same ZIP as the other players: the one the host sent. Every PC in a
+  match must run the very same game file (SHARED_BUILD.txt names it); a PC
+  that built the game itself cannot join.
 - For matches: Radmin VPN (https://www.radmin-vpn.com/).
 
 FIRST START
@@ -36,8 +38,8 @@ PLAYING
 - Start pauses the game for everyone; only the player who paused can resume
   (Start) or quit (Select -> QUIT).
 - The picture is drawn in true colour, without the PS1 dither pattern.
-  Mods -> Image Filtering (turn it on) -> Dithering -> Native (PS1) brings
-  it back. Picture settings are each player's own, also in a match.
+  Settings -> Display -> Dithering -> on brings it back. Picture settings
+  are each player's own, also in a match.
 
 A MATCH OVER RADMIN VPN
 1. Everyone starts Radmin VPN: one player creates a network, the other two

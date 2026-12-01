@@ -146,7 +146,11 @@ echo   Done. Start the game with "Fighting Force" on your desktop
 echo   (or "%DEST%\windows\Play_with_log.bat"). Online: NETPLAY - LAN / Direct IP.
 echo   Keep its black window open while you play. When the game closes it
 echo   packs the files to send if something went wrong into one ZIP.
+echo   To play with friends: double-click Share_Game.bat in "%DEST%\windows".
+echo   It packs this build into one ZIP for them: every PC in a match must
+echo   run the very same game file. Built again? Share again.
 echo   Other helpers in "%DEST%\windows":
+echo     Share_Game.bat       pack this build for your friends (see above)
 echo     Host_Match.bat       start an online match without the launcher room
 echo     Join_Match.bat       join one (player 2 or 3)
 echo     Take_Match_Save.bat  after a match: take its save to host next time

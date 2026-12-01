@@ -51,7 +51,7 @@ package_id = "ff.third-player"
 id = "p3"
 enabled = true
 """
-# clicks in the 1100x750 logical layout (recomp-ui 839a6f9)
+# clicks in the 1100x750 logical layout (recomp-ui 839a6f9; unchanged on a74258bd, the room test passes)
 LAN, NAME, SAVE = "234,282", "547,435", "583,485"
 HOST_LOBBY, CREATE_LOBBY, PLAY = "118,689", "546,545", "971,689"
 JOIN_DIRECT, JOIN_DIRECT_OK = "981,689", "542,354"
