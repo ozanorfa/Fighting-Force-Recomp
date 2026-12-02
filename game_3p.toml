@@ -58,7 +58,7 @@ renderer = "opengl"
 aspect_ratio = "4:3"
 # True colour, no PS1 dither pattern (user, 2026-11-18). OpenGL only and
 # presentation only: the netplay SW@1x raster never dithers. Players can
-# turn it back on in Mods -> Image Filtering -> Dithering.
+# turn it back on in Settings -> Display -> Dithering.
 dithering = "off"
 
 [controller]
