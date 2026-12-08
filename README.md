@@ -13,6 +13,14 @@ LAN.
 
 ![Three players in the first level: Hawk, Alana and Mace](docs/images/three-players.jpg)
 
+**Video:** a 1:22 gameplay video on [YouTube](https://youtu.be/f3M-JwDE6_Q)
+(click the picture) and a 58-second
+[Short](https://youtube.com/shorts/iJxUGxC172o). Players 2 and 3 drop in at
+the fighter select, then Hawk, Mace and Smasher fight through four levels
+together. For the video, a simple script moved the three fighters.
+
+<a href="https://youtu.be/f3M-JwDE6_Q"><img src="https://img.youtube.com/vi/f3M-JwDE6_Q/maxresdefault.jpg" width="480" alt="Gameplay video on YouTube: Hawk, Mace and Smasher in 3-player co-op"></a>
+
 **This repository holds no game data and no game code.** You need your own
 copy of the PlayStation disc *Fighting Force (USA)* (SLUS-00433): one `.cue`
 file and all 27 `.bin` tracks (the Redump layout). Every build is made from
