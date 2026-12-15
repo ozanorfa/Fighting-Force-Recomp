@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ffdbg import Client, pad  # noqa: E402
+from ffdbg import Client, frame_problems, frame_times, pad  # noqa: E402
 
 R = 0x800B4318
 
@@ -464,6 +464,20 @@ def main() -> int:
         print(f"  peer{i} records (type, hp, x, z):", s)
     print("  P3 plugin:", [p.cmd("mod_cmd", name="ff.p3", args="show").get("reply", "")[:120] for p in peers])
     print("  Quick Start:", [p.cmd("mod_cmd", name="ff.qs", args="show").get("reply", "") for p in peers])
+    # Every peer must still run here, and no frame may take a second or more
+    # (BUGS #54: with three peers that ends a match) or draw a GPU list that
+    # loops onto itself. A guest frozen on purpose (--freeze-guest) is only
+    # reported.
+    problems = [f"peer{i} had exited before the end" for i, (pr, _) in enumerate(procs) if pr.poll() is not None]
+    for i, p in enumerate(peers):
+        try:
+            ft = frame_times(p)
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"peer{i}: frame times not read ({e})")
+            continue
+        print(f"  peer{i} frame times:", json.dumps(ft), flush=True)
+        if not (args.freeze_guest and i == 2):
+            problems += frame_problems(ft, f"peer{i}")
     for p in peers:
         try:
             p.cmd("quit")
@@ -485,8 +499,14 @@ def main() -> int:
     bad = [n for n in common if len({x[n] for x in per}) > 1]
     same = all(s == snaps[0] for s in snaps)
     print("records on every peer:", "identical" if same else "different (reads not frame-aligned)", flush=True)
-    print(f"state digests: {len(common)} points, {len(bad)} differ", flush=True)
-    return 0 if common and not bad and pause_ok else 1
+    print(f"state digests: {len(common)} points, {len(bad)} differ"
+          + (f" (frames {common[0]}..{common[-1]}; the level from frame {f0})" if common else ""), flush=True)
+    # Digests must reach past the level load to the end of the run: a
+    # comparison of no frames, or of the boot only, proves nothing.
+    problems += ff_net_digests.problems(per, after=f0)
+    for pr in problems:
+        print("problem:", pr, flush=True)
+    return 0 if common and not bad and pause_ok and not problems else 1
 
 
 if __name__ == "__main__":
