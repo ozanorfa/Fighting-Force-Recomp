@@ -11,6 +11,7 @@ the same digests everywhere; this lists any that differ. Rollback episodes
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -48,12 +49,19 @@ def digests(log: Path, sections: dict | None = None) -> dict[int, tuple[str, str
 # frames end early, while the others go on. A normal quit leaves the same
 # "The match ended" line in the logs, so that line tells nothing.
 END_GAP = 256   # sim frames (8 digest points)
+# If every peer stops at once (the match ended on every PC while the games run
+# on), the digests end together and the rule above passes. So the run tools
+# also write each peer's own netplay tick (netplay_status "tick", the same time
+# base as sim=) at the end, and the digests must reach it (rule from the BBT
+# session, 2026-12-15).
+TICKS_FILE = "netplay_ticks.json"   # {"fight_start_tick": int, "end_ticks": [peer0, peer1, ...]}
 
 
-def problems(per: list[dict], after: int = 0) -> list[str]:
+def problems(per: list[dict], after: int = 0, end_ticks: list | None = None) -> list[str]:
     """What fails a run, from the peers' digests: none compared, none after
-    frame `after` (e.g. the level load), or the comparison ending well
-    before the newest digest a peer logged."""
+    frame `after` (e.g. the level load), the comparison ending well before
+    the newest digest a peer logged, or well before a peer's own netplay
+    tick at the end (`end_ticks`, read before the quit)."""
     if len(per) < 2:
         return ["fewer than two peer logs"]
     if not all(per):
@@ -68,7 +76,19 @@ def problems(per: list[dict], after: int = 0) -> list[str]:
     if newest - common[-1] > END_GAP:
         out.append(f"the comparison ends at frame {common[-1]}, a peer went on to {newest}: "
                    "a peer stopped early")
+    for i, t in enumerate(end_ticks or []):
+        if t is None:
+            out.append(f"peer{i}: no netplay tick read at the end")
+        elif t - common[-1] > END_GAP:
+            out.append(f"the comparison ends at frame {common[-1]}, peer{i}'s netplay tick was {t}: "
+                       "the digests stopped while the match ran on")
     return out
+
+
+def read_ticks(out: Path) -> dict:
+    """The run tool's netplay ticks (TICKS_FILE), or {} if it wrote none."""
+    p = out / TICKS_FILE
+    return json.loads(p.read_text()) if p.exists() else {}
 
 
 def main(argv: list[str]) -> int:
@@ -106,7 +126,10 @@ def main(argv: list[str]) -> int:
                                 odd[i] = odd.get(i, 0) + 1
             print(f"   sections that differ (frames): {tally}; odd peer out (section-frames): {odd}")
         bad_total += len(bad)
-        for pr in problems(per):
+        ticks = read_ticks(out)
+        if not ticks:
+            print(f"   (no {TICKS_FILE}: the digests are not checked against the peers' netplay ticks)")
+        for pr in problems(per, after=ticks.get("fight_start_tick", 0), end_ticks=ticks.get("end_ticks")):
             print(f"   problem: {pr}")
             bad_total += 1
     return 1 if bad_total else 0

@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ffdbg import Client, pad  # noqa: E402
+import ff_net_digests  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = "FightingForce_Recompiled"
@@ -170,6 +171,7 @@ def main() -> int:
                 break
             host.wait_frames(30)
         host.wait_frames(120)
+        level_ticks = [c.cmd("netplay_status").get("tick") for c in clients]
         for k in range(args.walk // 10):
             for c, d in zip(clients, ("UP", "RIGHT", "LEFT")):
                 c.press(pad(d), frames=6)
@@ -199,9 +201,15 @@ def main() -> int:
               flush=True)
         end = [c.cmd("netplay_status") for c in clients]
         print("end:", [{k: e.get(k) for k in ("players", "tick", "desync", "rollback")} for e in end], flush=True)
+        # The digest step (ff_net_digests.py) checks that the digests reach
+        # each peer's netplay tick at the end.
+        (out / ff_net_digests.TICKS_FILE).write_text(json.dumps({"fight_start_tick": level_ticks[0] or 0,
+                                                                 "end_ticks": [e.get("tick") for e in end]}))
         checks = {
             "match with 3 players": all(e.get("active") == 1 and e.get("players") == 3 for e in end),
             "no desync": all(not e.get("desync") for e in end),
+            "every peer's netplay tick moved on in the level": all(
+                (e.get("tick") or 0) > (t or 0) for e, t in zip(end, level_ticks)),
             "every peer reached the select": all(on for _, on, _ in sel),
             "the same fighters on every peer": all([x[0] for x in r] == [x[0] for x in recs[0]] for r in recs),
             "P3 in the level": 0 <= recs[0][2][0] <= 3,

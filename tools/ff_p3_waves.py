@@ -211,12 +211,21 @@ def main() -> int:
                         pauses += 1
                     if w(G_LIVES) < 3:
                         wr(G_LIVES, 9)
-            except Stalled as e:
-                # the guest halted (FAIL-FAST): report it and go on with the next level
+            except (Stalled, OSError) as e:
+                # The guest halted (FAIL-FAST) or the game exited: report it as
+                # this level's entry (it fails the run) and go on with the next
+                # level in a fresh process.
                 state["log"].flush()
                 fatal = [l for l in (out / f"run_lv{lv:02d}.log").read_text(errors="replace").splitlines()
                          if "FATAL" in l]
-                r = dict(level=lv, frames=c.frame() - f1, crashed=(fatal[0][:200] if fatal else str(e)),
+                rc = state["proc"].poll()
+                why = (fatal[0][:200] if fatal else f"the game exited (code {rc})" if rc is not None
+                       else f"{type(e).__name__}: {e}")
+                try:
+                    ran = c.frame() - f1
+                except OSError:
+                    ran = -1
+                r = dict(level=lv, frames=ran, crashed=why,
                          done=0, pauses_cleared=pauses, p3_hits=0, p3_deaths=p3_deaths, weapon=0, weapon_p3=0,
                          special=0, guard_misses=0, max_hp=dict(sorted(max_hp.items())))
                 print(r, flush=True)
