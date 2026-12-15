@@ -234,8 +234,12 @@ def main() -> int:
                                       for p in sdir.glob("peer*.log"))
                         scale = sorted({m2 for p in sdir.glob("peer*.log")
                                         for m2 in re.findall(r"internal scale \w+", p.read_text(errors="replace"))})
-                        ended = "ended early" if re.search(r"stopped responding|admit stall", text) else "ran to the end"
-                        note(f"soak {label} {mode} {k + 1}", rc == 0 and differ == 0,
+                        # "The match ended" is logged at a normal quit too; an early end
+                        # shows as digests that stop before the run's end, which
+                        # ff_net_local / ff_net_digests now report as "problem:".
+                        probs = sorted(set(re.findall(r"problem: (.*)", text)))
+                        ended = "; ".join(probs) if probs else "ran to the end"
+                        note(f"soak {label} {mode} {k + 1}", rc == 0 and differ == 0 and points > 0 and not probs,
                              f"load {load_avg:.1f}; {points} digest points, {differ} differ; divergence lines "
                              f"{diverge}; {ended}; renderer {', '.join(scale) or '?'}")
     print(f"\nreport: {report}")

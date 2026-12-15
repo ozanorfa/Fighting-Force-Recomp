@@ -177,6 +177,82 @@ def _parse_value(v: str):
         return v
 
 
+STALL_MS = 1000       # a frame this long fails a soak (BUGS #54: a 1 s stall ends a 3-peer match)
+RING_NODES = 0x40000  # the framework's GPU list walk stops here: a list this long loops onto itself
+
+
+def frame_times(c: Client, since: int = 0) -> dict:
+    """Wall time of every frame from `since` on (frame_wall_ring, the newest
+    131072 frames), and the largest GPU list so far (dma_state gpu_ot
+    nodes_max). A GPU list that loops onto itself freezes one frame for
+    seconds (found by the Metal Slug X session on psxrecomp 6cf17f85).
+    nodes_max is one maximum for the whole process, never reset: read it
+    once per process (one level, one match), or blame only a window where
+    it rose."""
+    meta = c.cmd("frame_wall_ring", n=1)
+    total = int(meta.get("total", 0))
+    seq = max(int(meta.get("oldest", 0)), 0)
+    rows: list[list[int]] = []
+    while seq < total:
+        r = c.cmd("frame_wall_ring", **{"from": seq, "n": 4000})
+        f = r.get("f", [])
+        stride = int(r.get("stride", 6))
+        got = [f[i:i + stride] for i in range(0, len(f), stride)]
+        if not got:
+            break
+        rows.extend(g for g in got if g[0] >= since)
+        seq += len(got)
+    ms = []
+    long = []
+    spans = []   # (last frame, k, wall ms) of intervals over k > 1 frame numbers
+    for a, b in zip(rows, rows[1:]):
+        k = b[0] - a[0]
+        if k <= 0:
+            continue
+        # The ring may drop a contended sample, so frame numbers can skip.
+        # Then the longest of those k frames took at least the average: count
+        # that, so a skipped stamp never hides a stall (and never inflates one).
+        # Every gap counts as frame time: there is no "pause" class.
+        wall = (b[1] - a[1]) / 1000.0
+        d = wall / k
+        if k > 1:
+            spans.append((b[0], k, wall))
+        ms.append(d)
+        if d >= 100:
+            long.append((b[0], round(d)))
+    ms.sort()
+
+    def pct(q: float) -> float:
+        return ms[min(len(ms) - 1, int(q * len(ms)))] if ms else 0.0
+
+    # The average alone hides stalls of 1-2 s, the ones that end a 3-peer
+    # match (BUGS #54): 1.5 s with one dropped stamp averages 0.77 s. So an
+    # interval also counts as its wall time minus k - 1 typical (p50) frames
+    # (rule from the BBT session, 2026-12-15).
+    p50 = pct(0.5)
+    span_ms = max((wall - (k - 1) * p50 for _, k, wall in spans), default=0.0)
+
+    ot = c.cmd("dma_state").get("gpu_ot") or {}
+    return {"frames": len(ms), "p50_ms": round(pct(0.5), 1), "p99_ms": round(pct(0.99), 1),
+            "max_ms": round(ms[-1], 1) if ms else 0.0, "long": long[:10], "skipped_stamps": len(spans),
+            "skipped_span_ms": round(span_ms, 1),
+            "gpu_nodes_max": ot.get("nodes_max")}
+
+
+def frame_problems(ft: dict, where: str) -> list[str]:
+    """What in a frame_times() entry fails a soak."""
+    out = []
+    if not ft.get("frames"):
+        out.append(f"{where}: no frame times read")
+    if ft.get("max_ms", 0) >= STALL_MS:
+        out.append(f"{where}: a frame of {ft['max_ms'] / 1000:.1f} s")
+    elif ft.get("skipped_span_ms", 0) >= STALL_MS:
+        out.append(f"{where}: a frame of about {ft['skipped_span_ms'] / 1000:.1f} s (its stamp was dropped)")
+    if (ft.get("gpu_nodes_max") or 0) >= RING_NODES:
+        out.append(f"{where}: a GPU list of {ft['gpu_nodes_max']} nodes (loops onto itself)")
+    return out
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)

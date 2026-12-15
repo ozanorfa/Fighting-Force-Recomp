@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ffdbg import Client, Stalled, pad  # noqa: E402
+from ffdbg import Client, Stalled, frame_problems, frame_times, pad  # noqa: E402
 
 R = 0x800B4318
 G_LEVEL, G_DONE, G_LIVES, G_GAME_OVER = 0x80093D58, 0x800941B8, 0x80093D50, 0x80093DD4
@@ -228,6 +228,16 @@ def main() -> int:
             c.shot(str(out / f"lv{lv:02d}_fight.png"))
             ov1, miss1 = overrides()
             show = p3("show")
+            # A level counts only with evidence: it started with P3 in it, it is
+            # the level asked for, and no frame took a second or more or drew
+            # a GPU list that loops (one process per level, so nodes_max is
+            # this level's).
+            ft = frame_times(c)
+            problems = frame_problems(ft, f"level {lv}")
+            if not started:
+                problems.append(f"level {lv}: never started with P3 in it")
+            if level_now != lv:
+                problems.append(f"level {lv}: level {level_now} was loaded")
             r = dict(level=lv, loaded=level_now, started=started, frames=c.frame() - f1,
                      p3=recs(3)[2], fighter_loads=field(show, "loads") - loads0,
                      p3_hits=field(show, "p3_hits") - h0, min_hp=min_hp,
@@ -236,7 +246,8 @@ def main() -> int:
                      game_over=w(G_GAME_OVER), level_after=w(G_LEVEL), done=w(G_DONE),
                      max_hp=dict(sorted(max_hp.items())), pauses_cleared=pauses, p3_deaths=p3_deaths,
                      weapon_p3=field(show, "weapon_p3"),
-                     held=[field(show, k) for k in ("held_waves", "held_pod", "held_dropoff")], crashed="")
+                     held=[field(show, k) for k in ("held_waves", "held_pod", "held_dropoff")], crashed="",
+                     frame_times=ft, problems=problems)
             print(r, flush=True)
             results.append(r)
             stop(c)
@@ -247,8 +258,15 @@ def main() -> int:
                   f"waits cleared {r['pauses_cleared']} | P3 hits {r['p3_hits']} deaths {r['p3_deaths']} "
                   f"| weapon {r['weapon']} (P3 {r['weapon_p3']}) special {r['special']} misses {r['guard_misses']} "
                   f"| held {r.get('held')} | enemies (type: max hp) {r['max_hp']}"
-                  + (f" | CRASH {r['crashed']}" if r["crashed"] else ""), flush=True)
-        if any(r["crashed"] for r in results):
+                  + (f" | CRASH {r['crashed']}" if r["crashed"] else "")
+                  + (f" | max frame {r['frame_times']['max_ms']} ms, GPU list {r['frame_times']['gpu_nodes_max']}"
+                     if r.get("frame_times") else ""), flush=True)
+            for pr in r.get("problems", []):
+                print(f"  problem: {pr}", flush=True)
+        if not results:
+            print("  problem: no level ran", flush=True)
+            return 1
+        if any(r["crashed"] or r.get("problems") for r in results):
             return 1
         return 0
     finally:

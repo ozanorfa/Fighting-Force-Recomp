@@ -43,6 +43,34 @@ def digests(log: Path, sections: dict | None = None) -> dict[int, tuple[str, str
     return res
 
 
+# A run counts only with digests compared up to its end: if one peer stops
+# (crash, a match that ended, a frozen PC), its digests stop and the common
+# frames end early, while the others go on. A normal quit leaves the same
+# "The match ended" line in the logs, so that line tells nothing.
+END_GAP = 256   # sim frames (8 digest points)
+
+
+def problems(per: list[dict], after: int = 0) -> list[str]:
+    """What fails a run, from the peers' digests: none compared, none after
+    frame `after` (e.g. the level load), or the comparison ending well
+    before the newest digest a peer logged."""
+    if len(per) < 2:
+        return ["fewer than two peer logs"]
+    if not all(per):
+        return ["a peer logged no digests"]
+    common = sorted(set.intersection(*(set(x) for x in per)))
+    if not common:
+        return ["no digest point is common to every peer"]
+    out = []
+    if common[-1] <= after + 100:
+        out.append(f"the last common digest point is frame {common[-1]}, not after frame {after + 100}")
+    newest = max(max(x) for x in per)
+    if newest - common[-1] > END_GAP:
+        out.append(f"the comparison ends at frame {common[-1]}, a peer went on to {newest}: "
+                   "a peer stopped early")
+    return out
+
+
 def main(argv: list[str]) -> int:
     bad_total = 0
     for d in argv:
@@ -50,6 +78,8 @@ def main(argv: list[str]) -> int:
         logs = sorted(out.glob("peer*.log"))
         if len(logs) < 2:
             print(f"{out}: fewer than two peer logs")
+            print("   problem: fewer than two peer logs")
+            bad_total += 1
             continue
         secs = [dict() for _ in logs]
         per = [digests(p, secs[i]) for i, p in enumerate(logs)]
@@ -76,6 +106,9 @@ def main(argv: list[str]) -> int:
                                 odd[i] = odd.get(i, 0) + 1
             print(f"   sections that differ (frames): {tally}; odd peer out (section-frames): {odd}")
         bad_total += len(bad)
+        for pr in problems(per):
+            print(f"   problem: {pr}")
+            bad_total += 1
     return 1 if bad_total else 0
 
 
