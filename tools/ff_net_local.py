@@ -25,8 +25,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ffdbg import Client, frame_problems, frame_times, pad  # noqa: E402
+import ff_net_digests  # noqa: E402
 
 R = 0x800B4318
+
+
+def stalled_ticks(now: list, before: list) -> list[int]:
+    """Peers whose netplay tick did not move on between two samples of
+    (tick, active), or whose match is no longer active."""
+    return [i for i, ((t, act), (t1, _)) in enumerate(zip(now, before))
+            if act != 1 or t is None or t1 is None or t <= t1]
 
 
 G_LEVEL, G_DONE = 0x80093D58, 0x800941B8
@@ -212,10 +220,18 @@ def main() -> int:
         return [p.frame() for p in peers]
 
     def status(tag):
+        sts = []
         for i, p in enumerate(peers):
             st = p.cmd("netplay_status")
             print(f"  peer{i} {tag}: " + json.dumps({k: st.get(k) for k in st if k not in ("id", "ok")})[:400],
                   flush=True)
+            sts.append(st)
+        return sts
+
+    def net_ticks():
+        """(netplay tick, active) per peer: the tick counts simulated frames,
+        the same time base as the digests' sim=."""
+        return [(st.get("tick"), st.get("active")) for st in (p.cmd("netplay_status") for p in peers)]
 
     def tap(peer, name, frames=6, gap=20):
         peer.press(pad(name), frames=frames)
@@ -405,7 +421,23 @@ def main() -> int:
     t0 = time.time()
     k = 0
     EST = {"RIGHT": (0.92, -0.38), "LEFT": (-0.74, 0.3), "UP": (0.4, 0.9), "DOWN": (-0.3, -1)}
+    # Every TICK_EVERY host frames each peer's netplay tick must have moved on
+    # and its match must still be active: a match that ended on every PC while
+    # the games run on stops every tick together, which the digests alone
+    # cannot see (rule from the BBT session, 2026-12-15).
+    TICK_EVERY = 600
+    last_ticks, last_at = net_ticks(), f0
+    fight_start_tick = last_ticks[0][0] or 0
+    tick_problems: dict[int, str] = {}
+    first_ticks, tick_samples = last_ticks, 0
     while host.frame() - f0 < args.fight:
+        if host.frame() - last_at >= TICK_EVERY:
+            now, at = net_ticks(), host.frame()
+            for i in stalled_ticks(now, last_ticks):
+                tick_problems.setdefault(i, f"peer{i}: (netplay tick, active) {last_ticks[i]} -> {now[i]} "
+                                            f"over host frames {last_at}..{at}")
+            last_ticks, last_at = now, at
+            tick_samples += 1
         if not args.autopilot:
             for p, d in ((host, "RIGHT"), (g1, "UP"), (g2, "LEFT")):
                 p.press(pad(d if k % 3 else "SQUARE"), frames=6)
@@ -434,6 +466,8 @@ def main() -> int:
     if args.autopilot:
         for p in peers:
             p.cmd("clear_input", port=1)
+    print(f"netplay (tick, active) per peer: fight start {first_ticks}, last sample {last_ticks} "
+          f"({tick_samples} samples, every {TICK_EVERY} host frames)", flush=True)
     pause_ok = p3_pause_round(peers, tap, shot) if args.p3_pause else True
     if args.fight:
         print(f"fight: {host.frame() - f0} frames in {time.time() - t0:.1f} s "
@@ -441,13 +475,27 @@ def main() -> int:
     host.wait_frames(120)
     shot("end")
     print("frames at end", frames(), flush=True)
-    status("end")
+    end_st = status("end")
+    end_ticks = [st.get("tick") for st in end_st]
+    late = [f"peer{i}: the match is not active at the end (active {st.get('active')})"
+            for i, st in enumerate(end_st) if st.get("active") != 1]
+    (out / ff_net_digests.TICKS_FILE).write_text(json.dumps({"fight_start_tick": fight_start_tick,
+                                                             "end_ticks": end_ticks}))
     # compare the three peers' player records at the same frame
     target = max(frames()) + 30
     snaps = []
-    for p in peers:
-        while p.frame() < target:
+    for i, p in enumerate(peers):
+        f = last = p.frame()
+        t_last = time.monotonic()
+        while f < target and time.monotonic() - t_last < 60:
             time.sleep(0.01)
+            f = p.frame()
+            if f != last:
+                last, t_last = f, time.monotonic()
+        if f < target:      # its frame counter stopped: report it, do not wait for ever
+            late.append(f"peer{i}: the frame counter stopped at {f} (waited for {target})")
+            snaps.append(None)
+            continue
         # Read until two reads agree: a read can land inside a frame, while
         # the plugin has records 1 / 2 swapped or P3 hidden for a moment.
         b = p.read(R, 3 * 0xF4)
@@ -469,6 +517,7 @@ def main() -> int:
     # loops onto itself. A guest frozen on purpose (--freeze-guest) is only
     # reported.
     problems = [f"peer{i} had exited before the end" for i, (pr, _) in enumerate(procs) if pr.poll() is not None]
+    problems += list(tick_problems.values()) + late
     for i, p in enumerate(peers):
         try:
             ft = frame_times(p)
@@ -492,7 +541,6 @@ def main() -> int:
     # the same frame on every peer. The record reads above are not
     # frame-aligned (each peer is read when it reaches the target frame), so a
     # hit landing between two peers' reads can make them differ harmlessly.
-    import ff_net_digests
     logs = sorted(out.glob("peer*.log"))
     per = [ff_net_digests.digests(p) for p in logs]
     common = sorted(set.intersection(*(set(x) for x in per))) if per else []
@@ -500,10 +548,10 @@ def main() -> int:
     same = all(s == snaps[0] for s in snaps)
     print("records on every peer:", "identical" if same else "different (reads not frame-aligned)", flush=True)
     print(f"state digests: {len(common)} points, {len(bad)} differ"
-          + (f" (frames {common[0]}..{common[-1]}; the level from frame {f0})" if common else ""), flush=True)
+          + (f" (frames {common[0]}..{common[-1]}; the fight from tick {fight_start_tick})" if common else ""), flush=True)
     # Digests must reach past the level load to the end of the run: a
     # comparison of no frames, or of the boot only, proves nothing.
-    problems += ff_net_digests.problems(per, after=f0)
+    problems += ff_net_digests.problems(per, after=fight_start_tick, end_ticks=end_ticks)
     for pr in problems:
         print("problem:", pr, flush=True)
     return 0 if common and not bad and pause_ok and not problems else 1
