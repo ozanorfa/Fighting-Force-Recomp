@@ -22,6 +22,11 @@ ran on macOS.
 - **A match is drawn at your Internal resolution** (4x by default), no
   longer at 1x.
 - **The dither pattern setting moved:** *Settings → Display → Dithering*.
+- **Every controller is a digital pad.** The launcher no longer offers
+  Analog mode for this game. Picking a gamepad in the launcher used to switch
+  that player to Analog; in a match the fighter then walked only with the
+  stick, not the d-pad, and two such players steered each other's fighters.
+  The left stick still walks: it works like the d-pad.
 - 0.13.0 and 0.14.0 cannot play together.
 
 ### Known

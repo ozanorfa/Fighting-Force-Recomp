@@ -129,6 +129,10 @@ TESTS = [
          what="the launcher's LAN room, scripted: 3 seated, PLAY, select, level; digests",
          cmd=[PY, "tools/ff_lanroom.py", "--build", "{build}", "--out", "{out}", "--room-port", "7792", "--fresh"],
          then=[DIGESTS]),
+    dict(name="net_padmode", tier="quick", own_folders=True,
+         what="3 peers whose launcher picked a gamepad (p1_mode analog): every seat stays a digital pad, "
+              "each d-pad and stick moves only its own fighter (BUGS #61)",
+         cmd=[PY, "tools/ff_net_padmode.py", "--build", "{build}", "--out", "{out}"]),
     # ---- full -------------------------------------------------------------
     dict(name="waves_all", tier="full",
          what="every level's waves (bosses included), 15,000 frames each",

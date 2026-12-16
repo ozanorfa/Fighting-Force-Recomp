@@ -63,6 +63,15 @@ dithering = "off"
 
 [controller]
 default_mode = "digital"
+# Every seat is a plain digital pad, whatever the launcher or settings.toml
+# say; this also hides the launcher's pad-mode selector. Picking a gamepad in
+# the launcher sets that seat to Analog, and a match then hands the game a
+# DualShock in analog mode. The game reads such a pad (type 5 / 7) through
+# one stick register shared by both ports: the d-pad stops walking, and with
+# two analog pads both fighters follow port 2's stick (measured in a 3-peer
+# match, 2026-12-16). A gamepad's left stick still walks here: the runtime
+# folds it onto the d-pad.
+lock_mode = true
 # Player 1 = the first connected gamepad; the player's keyboard keys work
 # too (the runtime merges each seat's keyboard binds). In a match every
 # player is player 1 on their own PC. settings.toml overrides it.
