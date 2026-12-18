@@ -11,6 +11,8 @@ what three players on one Mac need:
   default for player 3, BUGS #33),
 - keybinds.ini: the keyboard belongs to player 1 (and I J K L to player 2);
   player 3 has no keys (by default player 3 gets player 1's, BUGS #14),
+- controllers.txt: button maps for controllers SDL has none for on macOS
+  (tools/local_controllers.txt),
 - "Fighting Force.command": double-click to play; keeps a log per run.
 Saves and logs live in <out>/saves and <out>/logs and survive a re-run.
 Settings a player changed in the launcher are kept too, unless
@@ -65,9 +67,14 @@ fi
 LOG="$PWD/logs/ff_$(date +%Y%m%d_%H%M%S).log"
 SAVES="$PWD/saves"
 export PSX_OVERLAY_AUTOCOMPILE_OFF=1
+export SDL_GAMECONTROLLERCONFIG_FILE="$PWD/controllers.txt"
 cd game || exit 1
 echo "Log: $LOG"
-caffeinate -d -i "./{exe}" --game game_3p.toml --disc "$DISC" --memcard-dir "$SAVES" 2>&1 | tee "$LOG"
+{{
+    echo "Controllers macOS sees (VendorID, ProductID); the game shows its own list after the start:"
+    for USAGE in 4 5; do hidutil list --matching "{{\\"PrimaryUsagePage\\":1,\\"PrimaryUsage\\":$USAGE}}"; done
+}} > "$LOG" 2>&1
+caffeinate -d -i "./{exe}" --game game_3p.toml --disc "$DISC" --memcard-dir "$SAVES" 2>&1 | tee -a "$LOG"
 RC=${{PIPESTATUS[0]}}
 [ -f psx_last_run_report.json ] && cp psx_last_run_report.json "${{LOG%.log}}_report.json"
 echo "The game ended (code $RC). Log: $LOG" | tee -a "$LOG"
@@ -113,6 +120,7 @@ def main() -> int:
     for name, text in (("settings.toml", SETTINGS.format(disc=disc)), ("keybinds.ini", keybinds())):
         if args.reset_settings or not (game / name).exists():
             (game / name).write_text(text)
+    shutil.copy2(ROOT / "tools/local_controllers.txt", out / "controllers.txt")
     cmd = out / "Fighting Force.command"
     cmd.write_text(COMMAND.format(disc=disc, exe=EXE))
     cmd.chmod(0o755)

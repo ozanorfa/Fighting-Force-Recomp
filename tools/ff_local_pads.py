@@ -19,7 +19,16 @@ the debug server, which only reads. Checks:
   swap     pads 2 and 3 go and come back in the other order (reported, not
            judged: two pads of one model cannot be told apart)
 
-    python3 tools/ff_local_pads.py --out DIR [--build build-net] [--late] [--no-launcher] [--online]
+--classic: pads 1 and 2 look like a PlayStation Classic's that macOS's
+GameController framework did not take: SDL then needs controllers.txt. --no-mapping leaves that file out and expects that
+the game does not open them (the counter-check). --stick-only: pads 1 and 2 as
+macOS's GameController framework shows a PlayStation Classic pad: the d-pad is
+the left stick and there is no Select.
+--menus: P1's triangle on the fighter select, then "2 PLAYER GAME" in the
+original main menu; ends after the walk check.
+
+    python3 tools/ff_local_pads.py --out DIR [--build build-net] [--late] [--classic [--no-mapping]]
+                                   [--stick-only] [--menus] [--no-launcher] [--online]
 """
 from __future__ import annotations
 
@@ -42,9 +51,14 @@ ROOT = Path(__file__).resolve().parent.parent
 EXE = "FightingForce_Recompiled"
 SDL = Path("/opt/homebrew/opt/sdl3")
 R = 0x800B4318
-G_MENU_STATE, FN_SELECT = 0x800927EC, 0x80050798
+G_MENU_STATE, FN_SELECT, FN_MAIN_MENU = 0x800927EC, 0x80050798, 0x80050270
 G_SEL_PLAYERS, G_PLAYERS, G_LEVEL = 0x80092784, 0x800940B0, 0x80093D58
 G_PAUSE, G_WAVES_PAUSED, G_LEVEL_FRAME = 0x80093DD8, 0x80093DD9, 0x80093DD0
+# a PlayStation Classic pad's own button numbers; its d-pad is on axes 0 / 1
+CLASSIC_BTN = dict(TRIANGLE=0, CIRCLE=1, CROSS=2, SQUARE=3, SELECT=8, START=9)
+CLASSIC_DPAD = dict(LEFT=(0, -32768), RIGHT=(0, 32767), UP=(1, -32768), DOWN=(1, 32767))
+CLASSIC_GUID = "030000004c050000da0c000000010000"          # the real one, in controllers.txt
+CLASSIC_TEST_GUID = "ff0000004c050000da0c000000007600"     # SDL's for a virtual pad with these ids
 FIGHTER = {0: "P1", 1: "P2", 2: "P3"}        # fighter type -> player (Hawk, Mace, Smasher)
 BTN = dict(CROSS=0, CIRCLE=1, SQUARE=2, TRIANGLE=3, SELECT=4, START=6, UP=11, DOWN=12, LEFT=13, RIGHT=14)
 OWN_MIN, OTHER_MAX = 60, 90                   # game units in about 30 frames; a friend in the way is pushed
@@ -58,7 +72,12 @@ G_PAD_CACHE = 0x80093A10      # type << 16 | buttons (active-high), ports 1 and 
 
 
 class Pads:
-    def __init__(self, port: int):
+    """button / stick / detach / attach take a player (0..2); `pad` is the
+    virtual pad that player's seat opened."""
+    def __init__(self, port: int, classic: bool, stick_only: bool):
+        self.pad = [0, 1, 2]
+        self.classic = {0, 1} if classic else set()
+        self.stick_only = {0, 1} if stick_only else set()
         self.to = ("127.0.0.1", port)
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.settimeout(3)
@@ -71,10 +90,23 @@ class Pads:
         return r
 
     def button(self, p: int, name: str, down: bool) -> None:
-        self.cmd(f"b {p} {BTN[name]} {int(down)}")
+        i = self.pad[p]
+        if i not in self.classic | self.stick_only:
+            self.cmd(f"b {i} {BTN[name]} {int(down)}")
+        elif name in CLASSIC_DPAD:
+            axis, val = CLASSIC_DPAD[name]
+            self.cmd(f"a {i} {axis} {val if down else 0}")
+        elif i in self.stick_only:
+            assert name != "SELECT", "this pad has no Select"
+            self.cmd(f"b {i} {BTN[name]} {int(down)}")
+        else:
+            self.cmd(f"b {i} {CLASSIC_BTN[name]} {int(down)}")
 
     def stick(self, p: int, x: int, y: int = 0) -> None:
-        self.cmd(f"a {p} 0 {x}"); self.cmd(f"a {p} 1 {y}")
+        self.cmd(f"a {self.pad[p]} 0 {x}"); self.cmd(f"a {self.pad[p]} 1 {y}")
+
+    def plug(self, p: int, on: bool) -> None:
+        self.cmd(f"{'attach' if on else 'detach'} {self.pad[p]}")
 
 
 def main() -> int:
@@ -85,6 +117,10 @@ def main() -> int:
     ap.add_argument("--pads-port", type=int, default=4392)
     ap.add_argument("--pads", type=int, default=3)
     ap.add_argument("--late", action="store_true", help="pad 3 is switched on only at the fighter select")
+    ap.add_argument("--classic", action="store_true", help="pads 1 and 2 look like a PlayStation Classic's")
+    ap.add_argument("--no-mapping", action="store_true", help="with --classic: without controllers.txt")
+    ap.add_argument("--stick-only", action="store_true", help="pads 1 and 2 have the left stick as their d-pad")
+    ap.add_argument("--menus", action="store_true", help="go through the original main menu; ends after the walk")
     ap.add_argument("--no-launcher", action="store_true", help="start the game directly")
     ap.add_argument("--online", action="store_true", help="leave the network open")
     ap.add_argument("--launcher-script", default="", help="other LNG_SCRIPT steps (default: shots, then PLAY)")
@@ -105,6 +141,12 @@ def main() -> int:
     script = args.launcher_script or (
         f"size:1100x750;wait:60;shot:{shots}/1_first.png;click:971,689;wait:20000")
     env = dict(os.environ, PSX_DEBUG_SERVER="1", PSX_OVERLAY_AUTOCOMPILE_OFF="1", PSX_HIDDEN_WINDOW="1")
+    env.pop("SDL_GAMECONTROLLERCONFIG_FILE", None)
+    if not args.no_mapping:               # as the start file does, plus the virtual pad's GUID
+        text = (out / "play" / "controllers.txt").read_text()
+        line = next(x for x in text.splitlines() if x.startswith(CLASSIC_GUID))
+        (out / "controllers_test.txt").write_text(text + line.replace(CLASSIC_GUID, CLASSIC_TEST_GUID) + "\n")
+        env["SDL_GAMECONTROLLERCONFIG_FILE"] = str(out / "controllers_test.txt")
     if not args.no_launcher:
         env.update(LNG_SCRIPT=script.replace("{shots}", str(shots)), LNG_TEST_HIDDEN="1")
     if not args.online:
@@ -119,7 +161,9 @@ def main() -> int:
     # env(1) sets the variables behind sandbox-exec: macOS strips DYLD_* from its own tools
     cmd = [] if args.online else ["/usr/bin/sandbox-exec", "-p", NO_NET]
     cmd += ["/usr/bin/env", f"DYLD_INSERT_LIBRARIES={shim}", f"VPADS_PORT={args.pads_port}",
-            f"VPADS_COUNT={args.pads}", f"VPADS_FIRST={args.pads - 1 if args.late else args.pads}", str(game / EXE), "--game", "game_3p.toml",
+            f"VPADS_COUNT={args.pads}", f"VPADS_FIRST={args.pads - 1 if args.late else args.pads}",
+            *(["VPADS_CLASSIC=1"] if args.classic else []),
+            *(["VPADS_STICK_ONLY=1"] if args.stick_only else []), str(game / EXE), "--game", "game_3p.toml",
             "--disc", str((ROOT / "disc/FightingForce.cue").resolve()), "--memcard-dir", str(out / "play" / "saves"),
             "--debug-port", str(args.port)] + (["--no-launcher"] if args.no_launcher else [])
     logp = out / "game.log"
@@ -129,7 +173,7 @@ def main() -> int:
     notes: list[str] = []
     try:
         c = Client(port=args.port).connect(wait_s=120)
-        pads = Pads(args.pads_port)
+        pads = Pads(args.pads_port, args.classic, args.stick_only)
 
         def w(a):
             return struct.unpack("<I", c.read(a, 4))[0]
@@ -193,7 +237,7 @@ def main() -> int:
                     break
                 clear_enemies()
                 a = all_recs()
-                pads.button(p, name, True) if how == "d-pad" else pads.cmd(f"a {p} {axis} {val}")
+                pads.button(p, name, True) if how == "d-pad" else pads.cmd(f"a {pads.pad[p]} {axis} {val}")
                 c.wait_frames(4)
                 wd = words()
                 c.wait_frames(20)
@@ -225,14 +269,31 @@ def main() -> int:
         opened = re.findall(r"opened controller for slot (\d+) \(instance (\d+)\): (.*)", logp.read_text(errors="replace"))
         last = {s: i for s, i, _ in opened}
         print("controllers:", opened, "| pads:", pads.cmd("list"), flush=True)
-        res["seats"] = len(last) == 3 and len(set(last.values())) == 3
         c.shot(str(out / "1_select.png"))
+        if args.classic and args.no_mapping:
+            ok = len(last) == 1
+            print(f"without controllers.txt the game opened {len(last)} of 3 pads: {'PASS' if ok else 'FAIL'}")
+            return 0 if ok else 1
+        res["seats"] = len(last) == 3 and len(set(last.values())) == 3
+        if res["seats"]:
+            inst = {i: int(p) for p, i in (x.split(":") for x in pads.cmd("list").split())}
+            pads.pad = [inst[last[s]] for s in ("1", "2", "3")]
+            print("player -> pad:", {f"P{k + 1}": v + 1 for k, v in enumerate(pads.pad)}, flush=True)
 
         # --- join
+        if args.menus:
+            tap(0, "TRIANGLE", gap=40)
+            m = w(G_MENU_STATE) == FN_MAIN_MENU
+            c.shot(str(out / "1b_main_menu.png"))
+            tap(0, "DOWN"); tap(0, "CROSS", gap=40)          # 1 PLAYER -> 2 PLAYER GAME
+            res["menus"] = m and w(G_MENU_STATE) == FN_SELECT and w(G_SEL_PLAYERS) == 2
+            print(f"main menu reached {m}, 2 PLAYER GAME chosen {res['menus']}", flush=True)
         n0 = w(G_SEL_PLAYERS)
-        tap(1, "CROSS")
+        if not args.menus:
+            tap(1, "CROSS")
         n1, a1 = w(G_SEL_PLAYERS), p3show("sel_active")
-        tap(2, "CROSS")
+        if not args.menus:
+            tap(2, "CROSS")
         a2 = p3show("sel_active")
         tap(2, "RIGHT")                        # Alana -> Smasher
         c.shot(str(out / "2_joined.png"))
@@ -246,11 +307,18 @@ def main() -> int:
         r = all_recs()
         print(f"select players {n0} -> {n1} (P2's X), P3's cursor {a1} -> {a2} (P3's X); level {w(G_LEVEL)}, "
               f"fighters {sorted(r)}", flush=True)
-        res["join"] = n0 == 1 and n1 == 2 and a1 == "0" and a2 == "1" and w(G_LEVEL) == 0 and len(r) == 3
+        joined = (args.menus and n1 == 2 and a2 == "1") or (n0 == 1 and n1 == 2 and a1 == "0" and a2 == "1")
+        res["join"] = joined and w(G_LEVEL) == 0 and len(r) == 3
         c.shot(str(out / "3_level.png"))
 
         # --- walk
-        res["walk"] = all([walk(p, how) for p in range(3) for how in ("d-pad", "stick")])
+        res["walk"] = all([walk(p, how) for p in range(3) for how in ("d-pad", "stick")
+                           if how == "d-pad" or pads.pad[p] not in pads.classic])
+        if args.menus:
+            ok = all(res.values())
+            print("checks:", res)
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
 
         # --- attack
         oks = []
@@ -291,7 +359,7 @@ def main() -> int:
         res["pause"] = all(oks)
 
         # --- a controller goes away and comes back
-        pads.cmd("detach 1")
+        pads.plug(1, False)
         c.wait_frames(120)
         fr = w(G_LEVEL_FRAME); c.wait_frames(60)
         runs, pb = w(G_LEVEL_FRAME) > fr, c.read(G_PAUSE, 1)[0]
@@ -300,14 +368,14 @@ def main() -> int:
         ok = True
         if runs:
             ok = walk(0, "d-pad") and walk(2, "d-pad")
-        pads.cmd("attach 1")
+        pads.plug(1, True)
         c.wait_frames(120)
         if not runs:
             tap(1, "START", frames=6, gap=40)
         ok = walk(1, "d-pad") and walk(0, "d-pad") and walk(2, "d-pad") and ok
         res["drop"] = ok
-        pads.cmd("detach 1"); pads.cmd("detach 2"); c.wait_frames(120)
-        pads.cmd("attach 2"); c.wait_frames(60); pads.cmd("attach 1"); c.wait_frames(120)
+        pads.plug(1, False); pads.plug(2, False); c.wait_frames(120)
+        pads.plug(2, True); c.wait_frames(60); pads.plug(1, True); c.wait_frames(120)
         notes.append(f"pads 2 and 3 went away, pad 3 came back first: pad 3 now drives "
                      f"{who(2)}, pad 2 drives {who(1)}")
         c.shot(str(out / "6_end.png"))

@@ -4,10 +4,15 @@
  * process starts SDL's joystick system it attaches VPADS_COUNT virtual
  * gamepads (SDL_AttachVirtualJoystick), so the game enumerates, opens and
  * reads them exactly like controllers that were plugged in before the start.
- * Pads 2 and 3 are the same model (one GUID). A UDP port on 127.0.0.1
+ * Pads 2 and 3 are the same model (one GUID). VPADS_CLASSIC=1 makes pads 1
+ * and 2 look like a PlayStation Classic's: 10 buttons, the d-pad on axes 0
+ * and 1, no sticks, and no mapping in SDL. VPADS_STICK_ONLY=1 makes pads 1
+ * and 2 look as such a pad does through macOS's GameController framework: a
+ * known gamepad without d-pad buttons, its d-pad is the left stick, Select
+ * arrives as Guide. A UDP port on 127.0.0.1
  * (VPADS_PORT) takes one command per packet:
- *     b PAD BUTTON 0|1     SDL gamepad button number
- *     a PAD AXIS VALUE     SDL gamepad axis number, -32768..32767
+ *     b PAD BUTTON 0|1     the pad's own button number (SDL gamepad order)
+ *     a PAD AXIS VALUE     the pad's own axis number, -32768..32767
  *     detach PAD | attach PAD
  *     list                 -> "0:12 1:13 2:14" (SDL instance ids, 0 = gone)
  * Never part of a build or a package. */
@@ -24,7 +29,7 @@
 static SDL_JoystickID ids[MAX_PADS];
 static SDL_Joystick *joys[MAX_PADS];
 static int wanted[MAX_PADS];
-static int count;
+static int count, classic, stick_only;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 
 static const struct { Uint16 vid, pid; const char *name; } MODEL[MAX_PADS] = {
@@ -41,10 +46,18 @@ static void attach(int i) {
     d.naxes = 6; d.nbuttons = 15;
     d.axis_mask = (1u << 6) - 1; d.button_mask = (1u << 15) - 1;
     d.vendor_id = MODEL[i].vid; d.product_id = MODEL[i].pid; d.name = MODEL[i].name;
+    if (classic && i < 2) {
+        d.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+        d.naxes = 2; d.nbuttons = 10; d.axis_mask = d.button_mask = 0;
+        d.vendor_id = 0x054c; d.product_id = 0x0cda; d.name = "Classic Pad";
+    }
+    if (stick_only && i < 2) {          /* the same button and axis numbers, d-pad and Back never pressed */
+        d.vendor_id = 0x05ac; d.product_id = 0x0004; d.name = "Controller";
+    }
     ids[i] = SDL_AttachVirtualJoystick(&d);
     joys[i] = ids[i] ? SDL_OpenJoystick(ids[i]) : NULL;
-    fprintf(stderr, "vpads: pad %d attached as instance %u (%s)\n", i + 1, (unsigned)ids[i],
-            joys[i] ? "open" : SDL_GetError());
+    fprintf(stderr, "vpads: pad %d attached as instance %u (%s, %s)\n", i + 1, (unsigned)ids[i],
+            joys[i] ? "open" : SDL_GetError(), SDL_IsGamepad(ids[i]) ? "known gamepad" : "unknown to SDL");
 }
 
 static void attach_wanted(void) {
@@ -116,9 +129,11 @@ __attribute__((constructor)) static void start(void) {
     pthread_t t;
     if (!n || !getenv("VPADS_PORT")) return;
     count = atoi(n); if (count > MAX_PADS) count = MAX_PADS;
+    classic = getenv("VPADS_CLASSIC") != NULL;
+    stick_only = getenv("VPADS_STICK_ONLY") != NULL;
     int first = getenv("VPADS_FIRST") ? atoi(getenv("VPADS_FIRST")) : count;   /* the rest: "attach" later */
     for (int i = 0; i < count && i < first; i++) wanted[i] = 1;
     /* leave any real controller of this Mac out of the test */
-    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x045e/0x0b13,0x054c/0x0ce6,0x057e/0x2009");
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x045e/0x0b13,0x054c/0x0ce6,0x057e/0x2009,0x054c/0x0cda,0x05ac/0x0004");
     pthread_create(&t, NULL, server, NULL);
 }
