@@ -1,0 +1,8 @@
+# Controllers SDL 3 does not know on macOS. tools/ff_local_play.py copies this
+# file beside the start file, which gives it to the game
+# (SDL_GAMECONTROLLERCONFIG_FILE). The launcher and the game skip a controller
+# that neither SDL, nor macOS's GameController framework, nor this file knows.
+# PlayStation Classic (USB 054c:0cda): a spare, the framework normally takes
+# this pad. From SDL_GameControllerDB, zlib license,
+# https://github.com/mdqinc/SDL_GameControllerDB
+030000004c050000da0c000000010000,Sony PlayStation Classic Controller,a:b2,b:b1,back:b8,dpdown:+a1,dpleft:-a0,dpright:+a0,dpup:-a1,leftshoulder:b6,lefttrigger:b4,rightshoulder:b7,righttrigger:b5,start:b9,x:b3,y:b0,platform:Mac OS X,
